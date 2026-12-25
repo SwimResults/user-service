@@ -59,7 +59,6 @@ func SendPushBroadcast(channel string, content string) (string, string, string, 
 	r.Header.Set("apns-priority", "10")
 	r.Header.Set("apns-channel-id", channel)
 
-	println("making broadcast request with token '" + token + "'")
 
 	resp, err := c.Do(r)
 	if err != nil {

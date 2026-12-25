@@ -39,7 +39,6 @@ func SendApnsPushNotification(receiver string, title string, subtitle string, me
 		}
 	`)
 
-	fmt.Printf("notifying user with token: '%s'\n", receiver)
 
 	r, err := http.NewRequest("POST", apnsUrl+"/3/device/"+receiver, bytes.NewBuffer(b))
 	if err != nil {
@@ -53,7 +52,6 @@ func SendApnsPushNotification(receiver string, title string, subtitle string, me
 	r.Header.Set("apns-priority", "10")
 	r.Header.Set("apns-topic", "de.logilutions.SwimResults")
 
-	println("making request with token '" + token + "'")
 
 	resp, err := c.Do(r)
 	if err != nil {
