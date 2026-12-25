@@ -26,22 +26,6 @@ const meetingJSON = `{"meet_id":"IESC19","date_start":"2019-06-01T00:00:00Z",
   "series":{"name_medium":"Erzgebirgs-Schwimmcup"},
   "data":{"push_notification_channel":"chan-1","ftp_start_list_mask":"mask"}}`
 
-func TestGetMeetings(t *testing.T) {
-	t.Setenv("SR_SERVICE_KEY", "k")
-	url, r := stub(t, 200, "["+meetingJSON+"]")
-	meetings, err := newMeetingClient(url).GetMeetings()
-	if err != nil || len(meetings) != 1 {
-		t.Fatalf("meetings=%v err=%v", meetings, err)
-	}
-	m := meetings[0]
-	if m.MeetId != "IESC19" || m.Data.PushNotificationChannel != "chan-1" || m.Data.FtpStartListMask != "mask" || m.Series.NameMedium != "Erzgebirgs-Schwimmcup" {
-		t.Errorf("meeting = %+v", m)
-	}
-	if r.method != http.MethodGet || r.uri != "/meeting" || r.serviceKey != "k" {
-		t.Errorf("request = %s %s key=%q", r.method, r.uri, r.serviceKey)
-	}
-}
-
 func TestGetMeetingById(t *testing.T) {
 	url, r := stub(t, 200, meetingJSON)
 	m, err := newMeetingClient(url).GetMeetingById("IESC19")

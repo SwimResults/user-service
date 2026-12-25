@@ -1,71 +1,37 @@
 package service
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
-	"io/ioutil"
 	"net/http"
 	"sync"
+	"sync/atomic"
 
-	"github.com/swimresults/user-service/apns"
 	"github.com/swimresults/user-service/dto"
 	"github.com/swimresults/user-service/model"
 	"go.mongodb.org/mongo-driver/bson/primitive"
-	"golang.org/x/net/http2"
 )
 
+// maxParallelPushes limits how many devices are notified at the same time
+const maxParallelPushes = 50
+
 func SendTestPushNotification(receiver string) error {
-	token := apns.GetToken()
-
-	t := &http2.Transport{}
-	c := &http.Client{
-		Transport: t,
-	}
-
-	b := []byte(`
-		{
-			"aps": {
-				"alert": {
-					"title": "27. IESC 2024",
-					"subtitle": "50m Brust männlich",
-					"body": "Start in 15 Minuten um ca. 14:34, Lauf 5, Bahn 1"
-				}
-			}
-		}
-	`)
-
-	r, err := http.NewRequest("POST", "https://api.sandbox.push.apple.com:443/3/device/"+receiver, bytes.NewBuffer(b))
+	resp, err := sendApnsAlert(apnsSandboxUrl, receiver, apnsAlert{
+		Title:    "27. IESC 2024",
+		Subtitle: "50m Brust männlich",
+		Body:     "Start in 15 Minuten um ca. 14:34, Lauf 5, Bahn 1",
+	}, "")
 	if err != nil {
-		fmt.Println(err)
+		return err
 	}
-	r.Header.Set("Content-Type", "application/json")
-	r.Header.Set("Authorization", "Bearer "+token)
-
-	r.Header.Set("apns-push-type", "alert")
-	r.Header.Set("apns-expiration", "0")
-	r.Header.Set("apns-priority", "10")
-	r.Header.Set("apns-topic", "de.logilutions.SwimResults")
-
-	println("making request with token '" + token + "'")
-
-	resp, err := c.Do(r)
-	if err != nil {
-		fmt.Println(err)
+	if resp.Status != http.StatusOK {
+		return fmt.Errorf("apns answered %d: %s", resp.Status, resp.Body)
 	}
-	defer resp.Body.Close()
-
-	body, err := ioutil.ReadAll(resp.Body)
-	if err != nil {
-		fmt.Println(err)
-	}
-	fmt.Println(string(body))
-
 	return nil
 }
 
 func SendPushNotificationForMeetingAndAthletes(meetingId string, athleteIds []primitive.ObjectID, request dto.MeetingNotificationRequestDto) (int, int, int, error) {
-	config, err := GetStoredConfigByMeeting(meetingId)
+	config, err := GetConfigByMeeting(meetingId)
 	if err != nil {
 		return 0, 0, 0, err
 	}
@@ -94,7 +60,7 @@ func SendPushNotificationForMeetingAndAthletes(meetingId string, athleteIds []pr
 	}
 
 	if err1 != nil {
-		return 0, 0, 0, err
+		return 0, 0, 0, err1
 	}
 
 	var userIds []primitive.ObjectID
@@ -110,27 +76,31 @@ func SendPushNotificationForMeetingAndAthletes(meetingId string, athleteIds []pr
 	}
 
 	var wg sync.WaitGroup
-
-	success := 0
+	var success atomic.Int32
+	slots := make(chan struct{}, maxParallelPushes)
 	for _, user := range notificationUsers {
 		if !user.HasSetting(request.MessageType) {
 			continue
 		}
 
 		wg.Add(1)
-		go func(receiver model.NotificationUser, title string, subtitle string, message string, interruptionLevel string, success *int) {
+		slots <- struct{}{}
+		go func() {
 			defer wg.Done()
-			_, _, code, err := SendPushNotification(receiver.PushService, receiver.Device.SystemName, receiver.Token, title, subtitle, message, interruptionLevel)
-			if err == nil || code == 200 {
-				*success++
+			defer func() { <-slots }()
+			_, _, code, err := SendPushNotification(user.PushService, user.Device.SystemName, user.Token, meeting.Series.NameMedium, request.Subtitle, request.Message, request.InterruptionLevel)
+			if err != nil {
+				fmt.Printf("push notification failed: %v\n", err)
+			} else if code == http.StatusOK {
+				success.Add(1)
 			}
-		}(user, meeting.Series.NameMedium, request.Subtitle, request.Message, request.InterruptionLevel, &success)
+		}()
 	}
 
 	wg.Wait() // Wait for all goroutines to finish
 
-	fmt.Printf("notified %d users with %d/%d devices\n", len(users), success, len(notificationUsers))
-	return len(users), len(notificationUsers), success, nil
+	fmt.Printf("notified %d users with %d/%d devices\n", len(users), success.Load(), len(notificationUsers))
+	return len(users), len(notificationUsers), int(success.Load()), nil
 }
 
 func SendPushNotificationForMeeting(meetingId string, request dto.MeetingNotificationRequestDto) (int, int, int, error) {
