@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/swimresults/user-service/model"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -84,6 +85,20 @@ func RemoveNotificationUserById(id primitive.ObjectID) error {
 		return err
 	}
 	return nil
+}
+
+// removeGoneDevice deletes a device that Apple or Google don't know anymore, unless it was registered again after that.
+// If the app is installed again, it registers itself with a new token.
+func removeGoneDevice(token string, goneSince time.Time) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	r, err := notificationUserCollection.DeleteMany(ctx, bson.M{"token": token, "updated_at": bson.M{"$not": bson.M{"$gt": goneSince}}})
+	if err != nil {
+		fmt.Printf("removing a device that is gone failed: %v\n", err)
+		return
+	}
+	fmt.Printf("removed %d device(s) that are gone\n", r.DeletedCount)
 }
 
 func AddNotificationUser(user model.NotificationUser) (model.NotificationUser, error) {

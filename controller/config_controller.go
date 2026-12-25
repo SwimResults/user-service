@@ -35,7 +35,7 @@ func setEnable(c *gin.Context) {
 
 	enable := c.Param("enable")
 
-	config, err2 := service.DisableNotification(meeting, enable == "true")
+	config, err2 := service.SetNotificationsEnabled(meeting, enable == "true")
 	if err2 != nil {
 		c.IndentedJSON(http.StatusInternalServerError, gin.H{"message": err2.Error()})
 		return
