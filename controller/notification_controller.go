@@ -132,9 +132,6 @@ func sendBroadcast(c *gin.Context) {
 		return
 	}
 
-	print("channel: " + channel)
-	print("content: " + string(content))
-
 	apnsRequestId, apnsUniqueId, body, status, err := service.SendPushBroadcast(channel, string(content))
 	if err != nil {
 		c.IndentedJSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
@@ -156,9 +153,6 @@ func sendMeetingBroadcast(c *gin.Context) {
 		c.IndentedJSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
 		return
 	}
-
-	println("meeting: " + meeting)
-	println("content: " + string(content))
 
 	apnsRequestId, apnsUniqueId, body, status, err := service.SendPushMeetingBroadcast(meeting, string(content))
 	if err != nil {

@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dgrijalva/jwt-go"
+	"github.com/golang-jwt/jwt/v5"
 )
 
 const (
@@ -66,13 +66,15 @@ func AuthKeyFromBytes(bytes []byte) (*ecdsa.PrivateKey, error) {
 
 // GenerateIfExpired checks to see if the token is about to expire and
 // generates a new token.
-func (t *Token) GenerateIfExpired() (bearer string) {
+func (t *Token) GenerateIfExpired() (bearer string, err error) {
 	t.Lock()
 	defer t.Unlock()
 	if t.Expired() {
-		t.Generate()
+		if _, err := t.Generate(); err != nil {
+			return "", err
+		}
 	}
-	return t.Bearer
+	return t.Bearer, nil
 }
 
 // Expired checks to see if the token has expired.

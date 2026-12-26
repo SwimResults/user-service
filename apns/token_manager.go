@@ -3,44 +3,39 @@ package apns
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/swimresults/user-service/model"
 	"os"
-	"sync"
+
+	"github.com/swimresults/user-service/model"
 )
 
 var token Token
 
-func GetToken() string {
-	token.GenerateIfExpired()
-	return token.Bearer
+// GetToken returns the token for Apple's push service. It's renewed before it expires.
+func GetToken() (string, error) {
+	return token.GenerateIfExpired()
 }
 
 func Init() {
-
 	authKey, err := AuthKeyFromFile("config/apns/AuthKey.p8")
 	if err != nil {
-		println("failed reading apns token file")
+		fmt.Printf("failed reading the apns key, no push notifications for iOS: %v\n", err)
 	}
 
-	dat, err1 := os.ReadFile("config/apns/token_config.json")
-	if err1 != nil {
-		println(err1.Error())
-		return
-	}
-
-	var tokenConfig model.ApnsTokenConfig
-
-	err = json.Unmarshal(dat, &tokenConfig)
+	dat, err := os.ReadFile("config/apns/token_config.json")
 	if err != nil {
 		println(err.Error())
 		return
 	}
-	fmt.Printf("set token config to: key: '%s'; team: '%s'\n", tokenConfig.KeyId, tokenConfig.TeamId)
 
-	token = Token{
-		Mutex:   sync.Mutex{},
-		AuthKey: authKey,
-		KeyID:   tokenConfig.KeyId,
-		TeamID:  tokenConfig.TeamId,
+	var tokenConfig model.ApnsTokenConfig
+	if err = json.Unmarshal(dat, &tokenConfig); err != nil {
+		println(err.Error())
+		return
 	}
+	fmt.Printf("set token config to key: '%s'; team: '%s'\n", tokenConfig.KeyId, tokenConfig.TeamId)
+
+	token.Lock()
+	defer token.Unlock()
+	token.AuthKey, token.KeyID, token.TeamID = authKey, tokenConfig.KeyId, tokenConfig.TeamId
+	token.IssuedAt, token.Bearer = 0, ""
 }

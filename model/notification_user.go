@@ -22,6 +22,7 @@ type NotificationSettings struct {
 	Favourites bool `json:"favourites" bson:"favourites"`
 	Meeting    bool `json:"meeting" bson:"meeting"`
 	Schedule   bool `json:"schedule" bson:"schedule"`
+	Results    bool `json:"results" bson:"results"` // new times, of the own athlete and the favourites as far as those are switched on
 }
 
 func (user *NotificationUser) HasSetting(notificationType string) bool {
@@ -34,7 +35,8 @@ func (user *NotificationUser) HasSetting(notificationType string) bool {
 		return user.Settings.Meeting
 	case "schedule":
 		return user.Settings.Schedule
-
+	case "result":
+		return user.Settings.Results
 	}
 	return false
 }

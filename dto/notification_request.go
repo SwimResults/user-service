@@ -3,7 +3,7 @@ package dto
 type MeetingNotificationRequestDto struct {
 	Subtitle          string `json:"subtitle"`
 	Message           string `json:"message"`
-	MessageType       string `json:"message_type"`       // like athlete, meeting, schedule or favourites (see settings)
+	MessageType       string `json:"message_type"`       // like athlete, meeting, schedule, favourites or result (see settings)
 	InterruptionLevel string `json:"interruption_level"` // passive, active, time-sensitive
 }
 

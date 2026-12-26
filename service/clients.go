@@ -48,22 +48,6 @@ func newMeetingClient(url string) *MeetingClient {
 	return &MeetingClient{c}
 }
 
-func (m *MeetingClient) GetMeetings() ([]meetingapi.Meeting, error) {
-	if m.c == nil {
-		return nil, fmt.Errorf("meeting client is not configured")
-	}
-	ctx, cancel := reqCtx()
-	defer cancel()
-	res, err := m.c.GetMeetingsWithResponse(ctx, &meetingapi.GetMeetingsParams{})
-	if err != nil {
-		return nil, err
-	}
-	if res.JSON200 == nil {
-		return nil, fmt.Errorf("GetMeetings received error: %d", res.StatusCode())
-	}
-	return *res.JSON200, nil
-}
-
 func (m *MeetingClient) GetMeetingById(id string) (*meetingapi.Meeting, error) {
 	if m.c == nil {
 		return nil, fmt.Errorf("meeting client is not configured")
