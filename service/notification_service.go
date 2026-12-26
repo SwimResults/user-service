@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sync"
 	"sync/atomic"
 
@@ -63,11 +64,13 @@ func SendPushNotificationForMeetingAndAthletes(meetingId string, athleteIds []pr
 		return 0, 0, 0, err1
 	}
 
+	byId := map[primitive.ObjectID]model.User{}
 	var userIds []primitive.ObjectID
 	userIds = append(userIds, primitive.NewObjectID())
 	userIds = append(userIds, primitive.NewObjectID())
 	for _, user := range users {
 		userIds = append(userIds, user.Identifier)
+		byId[user.Identifier] = user
 	}
 
 	notificationUsers, err := GetNotificationUsersByUserIds(userIds)
@@ -80,6 +83,9 @@ func SendPushNotificationForMeetingAndAthletes(meetingId string, athleteIds []pr
 	slots := make(chan struct{}, maxParallelPushes)
 	for _, user := range notificationUsers {
 		if !user.HasSetting(request.MessageType) {
+			continue
+		}
+		if request.MessageType == "result" && !wantsResultOf(byId[user.UserId], user.Settings, athleteIds) {
 			continue
 		}
 
@@ -101,6 +107,16 @@ func SendPushNotificationForMeetingAndAthletes(meetingId string, athleteIds []pr
 
 	fmt.Printf("notified %d users with %d/%d devices\n", len(users), success.Load(), len(notificationUsers))
 	return len(users), len(notificationUsers), int(success.Load()), nil
+}
+
+// wantsResultOf: results of the own athlete and of favourites depend on their own settings as well
+func wantsResultOf(user model.User, settings model.NotificationSettings, athleteIds []primitive.ObjectID) bool {
+	if settings.Athlete && user.OwnAthleteId != nil && slices.Contains(athleteIds, *user.OwnAthleteId) {
+		return true
+	}
+	return settings.Favourites && slices.ContainsFunc(user.Following, func(f model.FollowingAthlete) bool {
+		return slices.Contains(athleteIds, f.AthleteId)
+	})
 }
 
 func SendPushNotificationForMeeting(meetingId string, request dto.MeetingNotificationRequestDto) (int, int, int, error) {

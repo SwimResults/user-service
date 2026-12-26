@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -268,5 +269,62 @@ func TestNotifyDevices(t *testing.T) {
 		if _, err := GetNotificationUserByToken(token); (err == nil) != want {
 			t.Errorf("device %s: %v, should exist: %t", token, err, want)
 		}
+	}
+}
+
+func TestNotifyAboutResult(t *testing.T) {
+	startTestDatabase(t)
+	useMeetings(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"meet_id":"T","series":{"name_medium":"Testcup"}}`)
+	})
+	var lock sync.Mutex
+	got := map[string]int{}
+	fakeApns(t, func(token string) (int, string) {
+		lock.Lock()
+		defer lock.Unlock()
+		got[token]++
+		return 200, ""
+	})
+	if _, err := AddConfig(model.Config{Meeting: "T", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+
+	athlete, other := primitive.NewObjectID(), primitive.NewObjectID()
+	follow := []model.FollowingAthlete{{AthleteId: other}, {AthleteId: athlete}}
+	all := model.NotificationSettings{Athlete: true, Favourites: true, Results: true}
+	want := map[string]int{}
+	for token, c := range map[string]struct {
+		user     model.User
+		settings model.NotificationSettings
+		want     int
+	}{
+		"own":            {model.User{OwnAthleteId: &athlete}, all, 1},
+		"favourite":      {model.User{Following: follow}, all, 1},
+		"both":           {model.User{OwnAthleteId: &athlete, Following: follow}, all, 1},
+		"somebody-else":  {model.User{OwnAthleteId: &other}, all, 0},
+		"old-app":        {model.User{OwnAthleteId: &athlete}, model.NotificationSettings{Athlete: true, Favourites: true}, 0},
+		"no-favourites":  {model.User{Following: follow}, model.NotificationSettings{Athlete: true, Results: true}, 0},
+		"only-favourite": {model.User{OwnAthleteId: &athlete}, model.NotificationSettings{Favourites: true, Results: true}, 0},
+	} {
+		c.user.KeycloakId = token
+		user, err := AddUser(c.user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := AddNotificationUser(model.NotificationUser{UserId: user.Identifier, Token: token, PushService: "APNS",
+			Device: model.Device{SystemName: "iOS"}, Settings: c.settings}); err != nil {
+			t.Fatal(err)
+		}
+		if c.want > 0 {
+			want[token] = c.want
+		}
+	}
+
+	if _, _, _, err := SendPushNotificationForMeetingAndAthletes("T", []primitive.ObjectID{athlete}, dto.MeetingNotificationRequestDto{Message: "m", MessageType: "result"}); err != nil {
+		t.Fatal(err)
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("notified %v, want %v", got, want)
 	}
 }
